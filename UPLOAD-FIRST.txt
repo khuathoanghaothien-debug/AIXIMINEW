@@ -1,0 +1,1 @@
+Extract this ZIP. Upload the contents, not the ZIP itself. Include App, scripts, project.yml and .github/workflows/main.yml. Run Build eCoder IPA in Actions. IPA is unsigned until signed separately.

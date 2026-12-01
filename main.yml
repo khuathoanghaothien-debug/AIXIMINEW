@@ -1,0 +1,53 @@
+name: Build eCoder IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install tools
+        run: |
+          command -v cmake || brew install cmake
+          command -v xcodegen || brew install xcodegen
+      - name: Locate source
+        run: |
+          if [ -f scripts/setup.sh ]; then
+            echo "PROJECT_DIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          else
+            matches=$(find "$GITHUB_WORKSPACE" -type f -path '*/scripts/setup.sh' -not -path '*/.git/*')
+            if [ -n "$matches" ] && [ "$(printf '%s\n' "$matches" | wc -l | tr -d ' ')" = 1 ]; then
+              echo "PROJECT_DIR=$(dirname "$(dirname "$matches")")" >> "$GITHUB_ENV"
+            else
+              echo 'Missing or ambiguous scripts/setup.sh. Upload extracted source files.' >&2
+              find "$GITHUB_WORKSPACE" -maxdepth 3 -type f -not -path '*/.git/*'
+              exit 1
+            fi
+          fi
+      - name: Setup AI Engine
+        run: |
+          cd "$PROJECT_DIR"
+          test -f project.yml
+          test -f App/eCoder.swift
+          bash scripts/setup.sh
+      - name: Build iOS App
+        run: |
+          cd "$PROJECT_DIR"
+          xcodebuild -project eCoder.xcodeproj -scheme eCoder -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Create IPA
+        run: |
+          mkdir -p Payload
+          cp -R "$PROJECT_DIR/build/Build/Products/Release-iphoneos/eCoder.app" Payload/
+          test -f Payload/eCoder.app/eCoder
+          zip -r eCoder.ipa Payload
+          unzip -t eCoder.ipa
+      - uses: actions/upload-artifact@v5
+        with:
+          name: eCoder-IPA
+          path: eCoder.ipa
+          if-no-files-found: error
